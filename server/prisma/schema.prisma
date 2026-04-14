@@ -1,0 +1,161 @@
+// =============================================================================
+// Schema Prisma - Sistema de Agendamento (Clínicas & Barbearias)
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// USER - Administradores do sistema
+// =============================================================================
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(ADMIN)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+// =============================================================================
+// SERVICE - Serviços oferecidos (ex: Corte, Consulta, Limpeza de pele)
+// =============================================================================
+model Service {
+  id           String        @id @default(cuid())
+  name         String
+  description  String?
+  durationMins Int           // duração em minutos
+  price        Decimal       @db.Decimal(10, 2)
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+// =============================================================================
+// PROFESSIONAL - Profissionais que prestam os serviços
+// =============================================================================
+model Professional {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  phone        String?
+  bio          String?
+  avatarUrl    String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  schedules    Schedule[]
+  appointments Appointment[]
+  blockedSlots BlockedSlot[]
+
+  @@map("professionals")
+}
+
+// =============================================================================
+// SCHEDULE - Horários de trabalho por dia da semana por profissional
+// =============================================================================
+model Schedule {
+  id             String       @id @default(cuid())
+  professionalId String
+  dayOfWeek      DayOfWeek    // 0=DOM, 1=SEG, ..., 6=SAB
+  startTime      String       // "08:00"
+  endTime        String       // "18:00"
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalId, dayOfWeek])
+  @@map("schedules")
+}
+
+// =============================================================================
+// BLOCKED_SLOT - Horários bloqueados (feriados, folgas, intervalos)
+// =============================================================================
+model BlockedSlot {
+  id             String       @id @default(cuid())
+  professionalId String
+  date           DateTime     @db.Date        // data específica
+  startTime      String?      // null = dia inteiro bloqueado
+  endTime        String?
+  reason         String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@map("blocked_slots")
+}
+
+// =============================================================================
+// APPOINTMENT - Agendamentos dos clientes
+// =============================================================================
+model Appointment {
+  id             String            @id @default(cuid())
+  professionalId String
+  serviceId      String
+  date           DateTime          @db.Date
+  startTime      String            // "09:00"
+  endTime        String            // "09:30"
+
+  // Dados do cliente (sem conta — cadastro inline)
+  clientName     String
+  clientEmail    String
+  clientPhone    String
+
+  status         AppointmentStatus @default(PENDING)
+  notes          String?
+  cancelToken    String            @unique @default(cuid()) // token para cancelar via link
+  cancelledAt    DateTime?
+  cancelReason   String?
+
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  professional   Professional      @relation(fields: [professionalId], references: [id])
+  service        Service           @relation(fields: [serviceId], references: [id])
+
+  @@map("appointments")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum Role {
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum DayOfWeek {
+  SUNDAY    // 0
+  MONDAY    // 1
+  TUESDAY   // 2
+  WEDNESDAY // 3
+  THURSDAY  // 4
+  FRIDAY    // 5
+  SATURDAY  // 6
+}
+
+enum AppointmentStatus {
+  PENDING    // aguardando confirmação
+  CONFIRMED  // confirmado
+  CANCELLED  // cancelado
+  COMPLETED  // concluído
+  NO_SHOW    // cliente não compareceu
+}
